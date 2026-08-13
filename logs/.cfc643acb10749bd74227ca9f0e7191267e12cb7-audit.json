@@ -1,0 +1,15 @@
+{
+    "keep": {
+        "days": true,
+        "amount": 14
+    },
+    "auditLog": "/mnt/c/Udemy/13. Curso de OpenCode/06-open-daycare/logs/.cfc643acb10749bd74227ca9f0e7191267e12cb7-audit.json",
+    "files": [
+        {
+            "date": 1786633985054,
+            "name": "/mnt/c/Udemy/13. Curso de OpenCode/06-open-daycare/logs/mcp-puppeteer-2026-08-13.log",
+            "hash": "573bbd03c31019acde69fd5214c995766be3c2fd85e1d14e19924194bf43e936"
+        }
+    ],
+    "hashType": "sha256"
+}

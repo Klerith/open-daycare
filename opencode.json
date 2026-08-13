@@ -2,6 +2,9 @@
   "$schema": "https://opencode.ai/config.json",
   "lsp": true,
   "formatter": true,
+  "skills": {
+    "paths": [".agents/skills"]
+  },
   "agent": {
     "db-security-auditor": {
       "description": "Audita seguridad de base de datos Supabase y previene fugas entre niños y padres",
@@ -48,6 +51,11 @@
     "bash": "allow"
   },
   "mcp": {
+    "supabase": {
+      "type": "remote",
+      "url": "https://mcp.supabase.com/mcp?project_ref=pvhxiftllylzbejrecsa&features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching",
+      "enabled": true
+    },
     "playwright": {
       "type": "local",
       "command": [
