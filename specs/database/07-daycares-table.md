@@ -31,11 +31,11 @@ CREATE TABLE daycares (
 );
 ```
 
-Posición sobre la migración anterior `001_create_daycares_table.sql`: queda obsoleta y no se aplica.
+Posición sobre la migración anterior `001_create_daycares_table.sql`: quedaba obsoleta y no se aplicaba; eliminada del repo al reconciliar migraciones (SPEC 08).
 
 ## Implementation plan
 
-1. Crear `supabase/migrations/20270101000000_01_create_daycares_table.sql` con tabla, RLS, políticas y seed idempotente.
+1. Crear `supabase/migrations/20270101175324_01_create_daycares_table.sql` con tabla, RLS, políticas y seed idempotente.
 2. Aplicar la migración con `apply_migration`.
 3. Verificar con `list_tables` que la tabla y columnas existen y con `execute_sql` que hay 4 filas y RLS activo.
 4. Revisar advisors de seguridad y performance.
@@ -61,7 +61,7 @@ Posición sobre la migración anterior `001_create_daycares_table.sql`: queda ob
 | Risk | Mitigation |
 | ---- | ---------- |
 | Políticas de escritura `false` bloquean CRUD futuro | Se relajarán al introducir `users` y roles. |
-| La migración antigua `001_...sql` sigue en el repo sin aplicar | No ejecutarla; retirarla en una tarea aparte si se aprueba. |
+| La migración antigua `001_...sql` seguía en el repo sin aplicar | Eliminada del repo al reconciliar migraciones (SPEC 08). |
 
 ## What is **not** in this spec
 

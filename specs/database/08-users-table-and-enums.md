@@ -1,6 +1,6 @@
 # SPEC 08 — Users table with enums, RLS, and seed staff user
 
-> **Status:** Aprobado
+> **Status:** Implementado
 > **Depends on:** Spec 07 (daycares table)
 > **Date:** 2026-07-08
 > **Objective:** Crear los enums `user_role` y `user_status`, la tabla `users` con RLS, trigger de `auth.users`, y un usuario staff de prueba.
@@ -120,6 +120,21 @@ CREATE TRIGGER on_auth_user_created
   EXECUTE FUNCTION public.handle_new_user();
 ```
 
+### Helpers RLS y trigger `updated_at`
+
+```sql
+-- Helpers SECURITY DEFINER movidos a `private` para evitar recursión de RLS
+private.current_user_daycare_id() returns uuid
+private.has_role(roles user_role[]) returns boolean
+
+-- Trigger para mantener updated_at al día
+private.set_updated_at() returns trigger   -- NEW.updated_at = now()
+CREATE TRIGGER users_set_updated_at
+  BEFORE UPDATE ON public.users
+  FOR EACH ROW
+  EXECUTE FUNCTION private.set_updated_at();
+```
+
 ### Seed data
 
 ```sql
@@ -132,19 +147,20 @@ CREATE TRIGGER on_auth_user_created
 -- cuando se cree el usuario en auth.users.
 ```
 
-> **Nota:** La creación del usuario `fernando@google.com` con password se hará vía la API de Supabase Auth (no SQL directo), ya que `auth.users` es gestionado por Supabase. El trigger `handle_new_user` creará automáticamente la fila en `users` con los metadatos proporcionados.
+> **Nota:** El seed inserta directamente en `auth.users` (password con `extensions.crypt`) y `auth.identities` dentro de la migración `20270101180452_08_seed_staff_user_fernando.sql`, de forma idempotente (`IF EXISTS ... RETURN`). El trigger `handle_new_user` crea automáticamente la fila en `users` con los metadatos proporcionados. GoTrue rechaza `@google.com` en signup, de ahí el insert directo.
 
 ## Implementation plan
 
-1. Crear migración Supabase con:
+1. Crear migración Supabase `20270101180428_08_create_users_table_and_enums.sql` con:
    - Enums `user_role` y `user_status`.
    - Tabla `users` con FKs y defaults.
-   - Habilitar RLS.
-   - Políticas RLS de lectura/escritura.
+   - Habilitar RLS y políticas de lectura/escritura.
    - Trigger `handle_new_user` para `auth.users`.
-2. Aplicar la migración con `apply_migration`.
-3. Crear usuario staff `fernando@google.com` con password `Abc123456@` vía Supabase Auth API (o `supabase auth signup`), pasando `raw_user_meta_data` con `daycare_id` (el de "Guardería Sala Soles"), `role: 'staff'`, `full_name: 'Fernando'`.
-4. Verificar con `list_tables` que la tabla existe y `execute_sql` para confirmar el usuario staff creado.
+2. Crear y aplicar `20270101180452_08_seed_staff_user_fernando.sql`: seed idempotente del usuario staff `fernando@google.com` (`Abc123456@`) vinculado a "Guardería Sala Soles".
+3. Crear y aplicar `20270101180510_08_harden_users_rls_helpers.sql`: mover helpers RLS a `private` schema e indexar `users.daycare_id`.
+4. Crear y aplicar `20270101190533_08_users_updated_at_trigger.sql`: trigger `users_set_updated_at` con `private.set_updated_at()`.
+5. Alinear los archivos locales de `supabase/migrations/` a las versiones aplicadas en remoto y eliminar el duplicado obsoleto `001_create_daycares_table.sql`.
+6. Verificar con `list_tables` que la tabla existe y con `execute_sql` que el usuario staff y los enums están creados.
 
 ## Acceptance criteria
 
@@ -156,6 +172,11 @@ CREATE TRIGGER on_auth_user_created
 - [x] El trigger `handle_new_user` funciona: al crear un usuario en `auth.users`, se crea automáticamente la fila en `users`.
 - [x] Existe un usuario staff `fernando@google.com` vinculado a "Guardería Sala Soles".
 - [x] La migración se aplicó sin errores vía `apply_migration`.
+- [x] Los helpers RLS viven en el schema `private`, son `SECURITY DEFINER` y no son ejecutables por `anon`.
+- [x] `users.daycare_id` está indexado (`users_daycare_id_idx`).
+- [x] Un `UPDATE` en `public.users` actualiza automáticamente `updated_at`.
+- [x] Los archivos locales de `supabase/migrations/` coinciden en versión con las migraciones aplicadas en remoto.
+- [x] El duplicado `001_create_daycares_table.sql` ya no existe en el repo.
 
 ## Decisions
 
@@ -164,6 +185,10 @@ CREATE TRIGGER on_auth_user_created
 - **Yes:** Usuario staff seed con credenciales `fernando@google.com` / `Abc123456@`. Para pruebas de desarrollo.
 - **No:** Incluir flujo de invitaciones para padres. Se hará en spec separada.
 - **No:** Crear usuario parent de prueba. Solo staff por ahora.
+- **Sí:** Helpers RLS en `private` (`current_user_daycare_id`, `has_role`) como `SECURITY DEFINER` con `search_path` fijado, para evitar recursión de RLS sobre `users`.
+- **Sí:** Trigger `private.set_updated_at()` + `users_set_updated_at` para mantener `updated_at`; `EXECUTE` concedido a `authenticated` porque el trigger se ejecuta con los privilegios de quien hace el `UPDATE`.
+- **Sí:** Renombrar los archivos locales de migración a la versión aplicada en remoto y añadir el archivo local del seed, para evitar drift en `supabase db push`.
+- **Sí:** Eliminar `001_create_daycares_table.sql` por obsoleto y duplicado de la migración de daycares aplicada.
 
 ## Risks
 
@@ -171,7 +196,7 @@ CREATE TRIGGER on_auth_user_created
 | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | El trigger `handle_new_user` puede fallar si `raw_user_meta_data` no tiene los campos esperados | Validar que los campos existan antes de insertar; usar `COALESCE` y verificar `NULL`.                       |
 | Políticas RLS demasiado restrictivas bloquean desarrollo                                        | Se pueden desactivar temporalmente con `ALTER TABLE users DISABLE ROW LEVEL SECURITY` para pruebas locales. |
-| Insertar directamente en `auth.users` no es soportado por Supabase                              | Usar la API de Supabase Auth o `supabase auth signup` para crear el usuario staff.                          |
+| Insertar directamente en `auth.users` no es soportado por Supabase                              | Seed idempotente en migración (usado solo en dev); en producción dar de alta vía Supabase Auth.             |
 | Password hardcodeado en spec puede exponerse                                                    | Solo para desarrollo local; no usar en producción.                                                          |
 
 ## What is **not** in this spec
