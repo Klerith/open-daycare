@@ -1,6 +1,6 @@
 # SPEC 07 — Daycares table with RLS and seed data
 
-> **Status:** Aprobado
+> **Status:** Implementado
 > **Depends on:** None (primera tabla del esquema)
 > **Date:** 2026-07-08
 > **Objective:** Crear la tabla `daycares` con RLS, políticas restrictivas y datos semilla, aplicada en Supabase como primera migración del esquema.
