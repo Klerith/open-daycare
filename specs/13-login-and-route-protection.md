@@ -75,23 +75,23 @@ Requisito previo: `.env.local` con `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUP
 
 ## Acceptance criteria
 
-- [ ] El formulario de `/login` acepta email y contraseña y llama a `supabase.auth.signInWithPassword()` usando `createClient` de `@/utils/supabase/client`.
+- [x] El formulario de `/login` acepta email y contraseña y llama a `supabase.auth.signInWithPassword()` usando `createClient` de `@/utils/supabase/client`.
 - [ ] Credenciales correctas (`fernando@google.com` / `Abc123456@`) inician sesión y terminan en `/staff`.
-- [ ] Credenciales incorrectas muestran un mensaje de error visible bajo el botón (`role="alert"`).
-- [ ] Durante la autenticación el botón muestra `Iniciando sesión...` y está deshabilitado.
-- [ ] Los botones `Personal` y `Familia` no cambian estado ni navegan.
-- [ ] El enlace `¿Olvidaste tu contraseña?` no dispara ningún flujo.
-- [ ] El botón de logout cierra la sesión y redirige a `/login`.
-- [ ] Sin sesión, acceder a `/staff`, `/family` o `/staff/kids` redirige a `/login`.
+- [x] Credenciales incorrectas muestran un mensaje de error visible bajo el botón (`role="alert"`).
+- [x] Durante la autenticación el botón muestra `Iniciando sesión...` y está deshabilitado.
+- [x] Los botones `Personal` y `Familia` no cambian estado ni navegan.
+- [x] El enlace `¿Olvidaste tu contraseña?` no dispara ningún flujo.
+- [x] El botón de logout cierra la sesión y redirige a `/login`.
+- [x] Sin sesión, acceder a `/staff`, `/family` o `/staff/kids` redirige a `/login`.
 - [ ] Con sesión, acceder a `/login` o `/activate` redirige a `/`.
 - [ ] Un usuario `staff` o `admin` que entra en `/` termina en `/staff`.
 - [ ] Un usuario `parent` que entra en `/` termina en `/family`.
 - [ ] Un usuario `parent` que entra en `/staff/*` es redirigido a `/family`.
 - [ ] Un usuario `staff` o `admin` que entra en `/family/*` es redirigido a `/staff`.
-- [ ] `proxy.ts` existe en la raíz, exporta `proxy` y su `config.matcher` excluye `api`, `_next/static`, `_next/image` y assets `png|svg|ico`.
+- [x] `proxy.ts` existe en la raíz, exporta `proxy` y su `config.matcher` excluye `api`, `_next/static`, `_next/image` y assets `png|svg|ico`.
 - [ ] Recargar cualquier página privada con sesión activa mantiene la sesión (cookies refrescadas).
-- [ ] `npm run lint` pasa sin errores.
-- [ ] `npx tsc --noEmit` pasa sin errores.
+- [x] `npm run lint` pasa sin errores.
+- [x] `npx tsc --noEmit` pasa sin errores.
 - [ ] No hay errores en la consola del navegador en `/login`, `/staff` ni `/family`.
 
 ## Decisions
