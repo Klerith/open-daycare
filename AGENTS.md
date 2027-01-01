@@ -42,6 +42,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - **Schema changes**: iterate with `execute_sql` if needed, then commit via `apply_migration` with a clean migration file.
 - **Seed data**: insert via migration, not raw SQL. Use `ON CONFLICT DO NOTHING` for idempotency.
 - **RLS**: enable Row Level Security on every table in exposed schemas. Never use `user_metadata` for authorization — use `raw_app_meta_data` / `app_metadata` instead.
+- **RLS policies and helpers**:
+  - Never query `public.users` directly inside a policy on `public.users` — it causes infinite recursion. Use the existing `SECURITY DEFINER` helpers in the `private` schema: `private.current_user_daycare_id()` and `private.has_role(user_role[])`.
+  - Write policies with explicit `TO authenticated`, and both `USING` and `WITH CHECK` on `UPDATE`.
+  - Keep `SECURITY DEFINER` functions out of `public`: put them in `private`, set `search_path`, `REVOKE ALL ... FROM PUBLIC, anon, authenticated`, and grant `EXECUTE` only to `authenticated` when needed by a policy.
+- **Auth users seeding**: GoTrue signup rejects `@google.com` with `email_address_invalid`, so seed staff users via a migration inserting into `auth.users` (bcrypt with `extensions.crypt` / `extensions.gen_salt('bf')`) and `auth.identities`. The `on_auth_user_created` trigger creates the matching `public.users` row from `raw_user_meta_data`. Dev staff user: `fernando@google.com` / `Abc123456@` (staff, "Guardería Sala Soles").
 - **Security**: never expose `service_role` key in client code. Use publishable keys for frontend. Views bypass RLS by default — use `security_invoker = true`.
 - **CLI**: use `supabase migration new <name>` to create migration files. Check CLI version with `supabase --version`.
 
