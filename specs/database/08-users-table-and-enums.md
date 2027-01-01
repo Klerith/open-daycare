@@ -1,6 +1,6 @@
 # SPEC 08 — Users table with enums, RLS, and seed staff user
 
-> **Status:** Aprobado
+> **Status:** Implementado
 > **Depends on:** Spec 07 (daycares table)
 > **Date:** 2026-07-08
 > **Objective:** Crear los enums `user_role` y `user_status`, la tabla `users` con RLS, trigger de `auth.users`, y un usuario staff de prueba.
