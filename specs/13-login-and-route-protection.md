@@ -1,6 +1,6 @@
 # SPEC 13 — Login real y protección de rutas
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 03 (login visual), SPEC 08 (users table + enums), SPEC 09 (auth real, queda obsoleta con esta spec)
 > **Fecha:** 2027-01-01
 > **Objetivo:** Conectar el login de `app/(auth)/login/page.tsx` con Supabase Auth (email + contraseña), añadir logout y proteger todas las rutas con `proxy.ts` redirigiendo por rol tras iniciar sesión.

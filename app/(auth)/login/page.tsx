@@ -129,11 +129,11 @@ export default function LoginPage() {
               required
             />
 
-            {/* Forgot password */}
+            {/* Forgot password: placeholder sin flujo (fuera del alcance de SPEC 13) */}
             <div className="text-right mb-5">
-              <Link href="/reset-password" className="text-[#C5503A] text-[13.5px] font-bold">
+              <span className="text-[#C5503A] text-[13.5px] font-bold">
                 ¿Olvidaste tu contraseña?
-              </Link>
+              </span>
             </div>
 
             {/* Login button */}
