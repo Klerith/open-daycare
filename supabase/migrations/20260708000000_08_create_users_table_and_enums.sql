@@ -1,8 +1,10 @@
--- Create enums
+-- SPEC 08: Users table with enums, RLS, and seed staff user
+
+-- Enums
 CREATE TYPE user_role AS ENUM ('staff', 'parent', 'admin');
 CREATE TYPE user_status AS ENUM ('pending', 'active');
 
--- Create users table
+-- Table
 CREATE TABLE users (
   id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   daycare_id uuid REFERENCES daycares(id),
@@ -16,46 +18,66 @@ CREATE TABLE users (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Enable RLS
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+
+-- Helpers SECURITY DEFINER para evitar recursión de RLS al leer `users` desde sus propias políticas
+CREATE OR REPLACE FUNCTION public.current_user_daycare_id()
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT daycare_id FROM public.users WHERE id = auth.uid();
+$$;
+
+CREATE OR REPLACE FUNCTION public.has_role(roles user_role[])
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.users
+    WHERE id = auth.uid() AND role = ANY(roles)
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.current_user_daycare_id() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.has_role(user_role[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.current_user_daycare_id() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.has_role(user_role[]) TO authenticated;
 
 -- RLS Policies
 
--- Read: authenticated users can see users from their same daycare
+-- Read: authenticated users can see users from their same daycare (and themselves)
 CREATE POLICY "users_read_own_daycare" ON users
   FOR SELECT
+  TO authenticated
   USING (
-    auth.uid() IN (
-      SELECT u.id FROM users u WHERE u.daycare_id = users.daycare_id
-    )
+    id = (SELECT auth.uid())
+    OR daycare_id = public.current_user_daycare_id()
   );
 
 -- Insert: only staff and admin can insert
 CREATE POLICY "users_staff_insert" ON users
   FOR INSERT
-  WITH CHECK (
-    auth.uid() IN (
-      SELECT u.id FROM users u WHERE u.id = auth.uid() AND u.role IN ('staff', 'admin')
-    )
-  );
+  TO authenticated
+  WITH CHECK (public.has_role(ARRAY['staff', 'admin']::user_role[]));
 
 -- Update: staff and admin can update
 CREATE POLICY "users_staff_update" ON users
   FOR UPDATE
-  USING (
-    auth.uid() IN (
-      SELECT u.id FROM users u WHERE u.id = auth.uid() AND u.role IN ('staff', 'admin')
-    )
-  );
+  TO authenticated
+  USING (public.has_role(ARRAY['staff', 'admin']::user_role[]))
+  WITH CHECK (public.has_role(ARRAY['staff', 'admin']::user_role[]));
 
 -- Delete: only admin can delete
 CREATE POLICY "users_admin_delete" ON users
   FOR DELETE
-  USING (
-    auth.uid() IN (
-      SELECT u.id FROM users u WHERE u.id = auth.uid() AND u.role = 'admin'
-    )
-  );
+  TO authenticated
+  USING (public.has_role(ARRAY['admin']::user_role[]));
 
 -- Trigger function for auth.users
 CREATE OR REPLACE FUNCTION public.handle_new_user()
@@ -68,16 +90,17 @@ BEGIN
   INSERT INTO public.users (id, daycare_id, role, full_name, status)
   VALUES (
     NEW.id,
-    (NEW.raw_user_meta_data->>'daycare_id')::uuid,
-    (NEW.raw_user_meta_data->>'role')::user_role,
-    NEW.raw_user_meta_data->>'full_name',
+    NULLIF(NEW.raw_user_meta_data->>'daycare_id', '')::uuid,
+    COALESCE((NEW.raw_user_meta_data->>'role')::user_role, 'parent'),
+    COALESCE(NULLIF(NEW.raw_user_meta_data->>'full_name', ''), split_part(NEW.email, '@', 1)),
     COALESCE((NEW.raw_user_meta_data->>'status')::user_status, 'active')
   );
   RETURN NEW;
 END;
 $$;
 
--- Trigger on auth.users
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW
