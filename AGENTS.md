@@ -18,6 +18,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - Next.js 16.2.10 (App Router) + React 19.2.4. TypeScript strict, `noEmit`, `moduleResolution: bundler`.
 - Path alias `@/*` maps to the repo root (`./*`), not `src/`.
 - Tailwind CSS v4: configured inline via `@import "tailwindcss"` + `@theme` in `app/globals.css` and the `@tailwindcss/postcss` plugin. There is **no** `tailwind.config.ts`; do not create one.
+- Data layer: official Supabase packages for Next.js — `@supabase/ssr` (cookie-based auth + server/client helpers) and `@supabase/supabase-js` (types + admin client). See `package.json` and the Supabase section below.
 
 ## Project context
 
@@ -34,10 +35,13 @@ This version has breaking changes — APIs, conventions, and file structure may 
 ## Supabase
 
 - Project uses Supabase for database, authentication, and backend services.
-- **Client helpers**: Use `@supabase/ssr` + `@supabase/supabase-js` packages for all database interactions from the Next.js app.
-  - Server components: import `createClient` from `@/utils/supabase/server` (uses `createServerClient` with cookie-based session handling).
-  - Client components: import `createClient` from `@/utils/supabase/client` (uses `createBrowserClient`).
-  - Middleware: import `createClient` from `@/utils/supabase/middleware` (session refresh on each request).
+- **Official Supabase packages only**: ALL database and auth access from the Next.js app MUST go through `@supabase/ssr` + `@supabase/supabase-js` via the helpers in `utils/supabase/*`. Do NOT add or use another client/ORM/driver (Prisma, Drizzle, Kysely, raw `pg`, direct REST/`fetch` to PostgREST) and do NOT hardcode `createClient` calls inside components — always import the shared helpers.
+- **Client helpers** (`@/utils/supabase/*`):
+  - Server components / Server Actions / Route Handlers: `createClient` from `@/utils/supabase/server` (`createServerClient`, cookie-based session).
+  - Client components: `createClient` from `@/utils/supabase/client` (`createBrowserClient`).
+  - Proxy/middleware: `createClient` from `@/utils/supabase/middleware` (`createServerClient`, refreshes session on each request and returns `{ supabase, response }`).
+  - Admin/service-role (server-only: migrations scripts, privileged backend ops): `createAdminClient` from `@/utils/supabase/admin` (`createClient` from `@supabase/supabase-js` with `SUPABASE_SERVICE_ROLE_KEY`). Never import it in client components and never expose the service role key.
+- **Env vars**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (client-side), `SUPABASE_SERVICE_ROLE_KEY` (server-only).
 - **Migrations are mandatory**: Every database manipulation (DDL or DML) MUST be applied via `apply_migration`. Never use `execute_sql` for permanent changes — only for temporary queries or debugging.
 - **Schema changes**: iterate with `execute_sql` if needed, then commit via `apply_migration` with a clean migration file.
 - **Migration file naming**: files in `supabase/migrations/` follow `YYYYMMDDHHMMSS_NN_description.sql`. The timestamp prefix MUST equal the `version` recorded in `supabase_migrations.schema_migrations` for the applied migration (`apply_migration` stamps the current UTC timestamp). After applying via MCP, rename/create the local file with that same prefix so local and remote stay in sync. Never leave duplicate or stale migration files in the repo.
