@@ -2,22 +2,26 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { createChild } from '@/app/_actions/children';
-import { isValidDate, parseAllergyText } from '@/app/_lib/kid-utils';
+import {
+  ddmmyyyyToISO,
+  getTodayISO,
+  isValidDate,
+  parseAllergyTags,
+} from '@/app/_lib/kid-utils';
 import type { Room } from '@/app/_actions/children';
 
 interface AddKidModalProps {
   open: boolean;
   onClose: () => void;
   onAdd: () => void;
-  rooms?: Room[];
-  daycareId?: string;
+  rooms: Room[];
 }
 
 export function AddKidModal({
   open,
   onClose,
   onAdd,
-  rooms = [],
+  rooms,
 }: AddKidModalProps) {
   const [fullName, setFullName] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -28,6 +32,7 @@ export function AddKidModal({
   const [nameError, setNameError] = useState('');
   const [dateError, setDateError] = useState('');
   const [roomError, setRoomError] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const handleDateChange = (value: string) => {
@@ -45,11 +50,14 @@ export function AddKidModal({
     setNameError('');
     setDateError('');
     setRoomError('');
+    setSubmitError('');
 
     if (!fullName.trim()) {
       setNameError('El nombre es obligatorio');
       valid = false;
     }
+
+    const todayISO = getTodayISO();
 
     if (birthDate.length < 10 || !isValidDate(birthDate)) {
       setDateError(
@@ -57,6 +65,9 @@ export function AddKidModal({
           ? 'La fecha debe estar completa (dd/mm/aaaa)'
           : 'La fecha no es válida',
       );
+      valid = false;
+    } else if (ddmmyyyyToISO(birthDate) > todayISO) {
+      setDateError('La fecha de nacimiento no puede ser futura');
       valid = false;
     }
 
@@ -67,25 +78,18 @@ export function AddKidModal({
 
     if (!valid) return;
 
+    const isoBirthDate = ddmmyyyyToISO(birthDate);
+
     setSaving(true);
 
     try {
-      const parts = birthDate.split('/');
-      const day = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10);
-      const year = parseInt(parts[2], 10);
-      const isoBirthDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-
-      const now = new Date();
-      const isoEnrolledAt = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-      const allergyTags = parseAllergyText(allergies);
+      const allergyTags = parseAllergyTags(allergies);
 
       await createChild({
         room_id: room,
         full_name: fullName.trim(),
         birth_date: isoBirthDate,
-        enrolled_at: isoEnrolledAt,
+        enrolled_at: todayISO,
         medical_notes: medicalNotes.trim() || undefined,
         allergy_tags: allergyTags.length > 0 ? allergyTags : undefined,
       });
@@ -94,7 +98,7 @@ export function AddKidModal({
       onAdd();
     } catch (error) {
       console.error('Error creating child:', error);
-      setDateError('Error al crear el niño. Intenta de nuevo.');
+      setSubmitError('Error al crear el niño. Intenta de nuevo.');
     } finally {
       setSaving(false);
     }
@@ -109,6 +113,7 @@ export function AddKidModal({
     setNameError('');
     setDateError('');
     setRoomError('');
+    setSubmitError('');
   };
 
   const handleBackdropClick = (e: React.MouseEvent) => {
@@ -168,6 +173,11 @@ export function AddKidModal({
         </div>
 
         <div className="px-6 py-6">
+          {submitError && (
+            <p className="mb-4 rounded-[12px] bg-[#FBDAD6] px-4 py-3 text-[13px] font-semibold text-[#C5413A]">
+              {submitError}
+            </p>
+          )}
           <label className="mb-2 block text-[12px] font-extrabold tracking-wide text-[#94887B]">
             NOMBRE COMPLETO
           </label>

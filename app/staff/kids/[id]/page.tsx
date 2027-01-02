@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import { ChevronLeftIcon, AlertTriangleIcon, EditIcon } from '@/components/shared/icons';
-import { createClient } from '@/utils/supabase/server';
-import { cookies } from 'next/headers';
 import { getChildById } from '@/app/_actions/children';
 import { ParentsSection } from '@/components/kids/ParentsSection';
 import {
+  allergyTagBadge,
+  allergyTagLabel,
   calculateAgeFromISO,
   formatBirthDateDisplay,
   stringToAvatarColors,
@@ -39,22 +39,15 @@ export default async function KidProfilePage({ params }: { params: Promise<{ id:
     );
   }
 
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-
-  const { data: room, error: roomError } = await supabase
-    .from('rooms')
-    .select('name')
-    .eq('id', child.room_id)
-    .single();
-
-  const roomName = roomError ? 'Sin sala' : room.name;
+  const roomName = child.room_name ?? 'Sin sala';
   const age = calculateAgeFromISO(child.birth_date);
   const birthDateDisplay = formatBirthDateDisplay(child.birth_date);
   const enrolledDisplay = formatBirthDateDisplay(child.enrolled_at);
 
-  const hasAllergies = (child.allergy_tags || []).length > 0;
-  const medicalNotes = child.medical_notes || '';
+  const allergyTags = child.allergy_tags || [];
+  const hasAllergies = allergyTags.length > 0;
+  const medicalNotes = child.medical_notes?.trim() || '';
+  const showAlert = hasAllergies || medicalNotes.length > 0;
 
   const initial = child.full_name.charAt(0).toUpperCase();
   const colors = stringToAvatarColors(child.full_name);
@@ -95,7 +88,7 @@ export default async function KidProfilePage({ params }: { params: Promise<{ id:
             </a>
           </div>
 
-          {hasAllergies && medicalNotes && (
+          {showAlert && (
             <div className="flex gap-[14px] bg-[#FBDAD6] rounded-[16px] px-[18px] py-4">
               <div className="w-10 h-10 rounded-[11px] bg-[#F4A8A0] flex items-center justify-center shrink-0">
                 <AlertTriangleIcon className="w-[22px] h-[22px] text-white" />
@@ -104,9 +97,27 @@ export default async function KidProfilePage({ params }: { params: Promise<{ id:
                 <div className="font-extrabold text-[#C5413A] text-[15px] mb-1">
                   Alergias y notas
                 </div>
-                <div className="text-[#B25249] text-[14.5px] leading-relaxed">
-                  {medicalNotes}
-                </div>
+                {hasAllergies && (
+                  <div className="flex flex-wrap gap-1.5 mb-1.5">
+                    {allergyTags.map((tag) => {
+                      const badge = allergyTagBadge(tag);
+                      return (
+                        <span
+                          key={tag}
+                          className="text-[11px] font-extrabold px-[9px] py-[5px] rounded-full"
+                          style={{ background: badge.bg, color: badge.color }}
+                        >
+                          {allergyTagLabel(tag)}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                {medicalNotes && (
+                  <div className="text-[#B25249] text-[14.5px] leading-relaxed">
+                    {medicalNotes}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -151,7 +162,7 @@ export default async function KidProfilePage({ params }: { params: Promise<{ id:
               strokeLinejoin="round"
             >
               <circle cx="12" cy="12" r="4" />
-              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.2l1.4-1.4M17.7 6.3l1.4-1.4" />
             </svg>
             Resumen del día
           </a>
