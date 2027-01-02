@@ -3,6 +3,7 @@
 import { createClient } from '@/utils/supabase/server';
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
+import { getTodayISO, normalizeAllergyTag } from '@/app/_lib/kid-utils';
 
 export interface Room {
   id: string;
@@ -25,6 +26,10 @@ export interface Child {
   updated_at: string;
 }
 
+export interface ChildWithRoom extends Child {
+  room_name: string | null;
+}
+
 export interface CreateChildInput {
   room_id: string;
   full_name: string;
@@ -35,101 +40,123 @@ export interface CreateChildInput {
   photo_consent?: boolean;
 }
 
-export async function getRooms(daycareId: string): Promise<Room[]> {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-
-  const { data, error } = await supabase
-    .from('rooms')
-    .select('*')
-    .eq('daycare_id', daycareId)
-    .order('name');
-
-  if (error) throw error;
-  return data as Room[];
+export interface RoomGroup {
+  room: Room;
+  children: Child[];
 }
 
-export async function getChildrenByRoom(roomId: string): Promise<Child[]> {
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function getSupabase() {
   const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-
-  const { data, error } = await supabase
-    .from('children')
-    .select('*')
-    .eq('room_id', roomId)
-    .eq('status', 'active')
-    .order('full_name');
-
-  if (error) throw error;
-  return data as Child[];
+  return createClient(cookieStore);
 }
 
-export async function getAllChildren(
-  daycareId: string,
-): Promise<{ room: Room; children: Child[] }[]> {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+function isValidISODate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
 
-  const { data: rooms, error: roomsError } = await supabase
-    .from('rooms')
-    .select('*')
-    .eq('daycare_id', daycareId)
-    .order('name');
+export async function getChildrenGroupedByRoom(): Promise<RoomGroup[]> {
+  const supabase = await getSupabase();
 
-  if (roomsError) throw roomsError;
-
-  const result: { room: Room; children: Child[] }[] = [];
-
-  for (const room of rooms as Room[]) {
-    const { data: children, error: childrenError } = await supabase
+  const [roomsResult, childrenResult] = await Promise.all([
+    supabase.from('rooms').select('*').order('name'),
+    supabase
       .from('children')
       .select('*')
-      .eq('room_id', room.id)
       .eq('status', 'active')
-      .order('full_name');
+      .order('full_name'),
+  ]);
 
-    if (childrenError) throw childrenError;
+  if (roomsResult.error) throw roomsResult.error;
+  if (childrenResult.error) throw childrenResult.error;
 
-    result.push({
-      room,
-      children: (children as Child[]) || [],
-    });
-  }
+  const children = (childrenResult.data ?? []) as Child[];
 
-  return result;
+  return ((roomsResult.data ?? []) as Room[]).map((room) => ({
+    room,
+    children: children.filter((child) => child.room_id === room.id),
+  }));
 }
 
-export async function getChildById(id: string): Promise<Child | null> {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+export async function getChildById(id: string): Promise<ChildWithRoom | null> {
+  const supabase = await getSupabase();
 
   const { data, error } = await supabase
     .from('children')
-    .select('*')
+    .select('*, rooms(name)')
     .eq('id', id)
-    .single();
+    .maybeSingle();
 
-  if (error) {
-    if (error.code === 'PGRST116') return null;
-    throw error;
-  }
+  if (error) throw error;
+  if (!data) return null;
 
-  return data as Child;
+  const { rooms, ...child } = data as Child & { rooms: { name: string } | null };
+  return { ...child, room_name: rooms?.name ?? null };
 }
 
 export async function createChild(input: CreateChildInput): Promise<Child> {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  const supabase = await getSupabase();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('No autenticado');
+
+  const { data: profile, error: profileError } = await supabase
+    .from('users')
+    .select('daycare_id, role')
+    .eq('id', user.id)
+    .single();
+
+  if (profileError || !profile?.daycare_id) {
+    throw new Error('No se pudo verificar tu perfil');
+  }
+  if (profile.role !== 'staff' && profile.role !== 'admin') {
+    throw new Error('Sin permisos para crear niños');
+  }
+
+  const fullName = input.full_name.trim();
+  if (!fullName) throw new Error('El nombre es obligatorio');
+
+  const today = getTodayISO();
+  if (!isValidISODate(input.birth_date) || input.birth_date > today) {
+    throw new Error('La fecha de nacimiento no es válida');
+  }
+  if (!isValidISODate(input.enrolled_at) || input.enrolled_at < input.birth_date) {
+    throw new Error('La fecha de ingreso no es válida');
+  }
+
+  const { data: room, error: roomError } = await supabase
+    .from('rooms')
+    .select('id')
+    .eq('id', input.room_id)
+    .eq('daycare_id', profile.daycare_id)
+    .maybeSingle();
+
+  if (roomError) throw roomError;
+  if (!room) throw new Error('La sala seleccionada no es válida');
+
+  const allergyTags = [
+    ...new Set((input.allergy_tags ?? []).map(normalizeAllergyTag).filter(Boolean)),
+  ];
 
   const { data, error } = await supabase
     .from('children')
     .insert({
       room_id: input.room_id,
-      full_name: input.full_name.trim(),
+      full_name: fullName,
       birth_date: input.birth_date,
       enrolled_at: input.enrolled_at,
-      medical_notes: input.medical_notes || null,
-      allergy_tags: input.allergy_tags || [],
+      medical_notes: input.medical_notes?.trim() || null,
+      allergy_tags: allergyTags,
       photo_consent: input.photo_consent ?? true,
       status: 'active',
     })

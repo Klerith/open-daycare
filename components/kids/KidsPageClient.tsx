@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import type { Room, Child } from '@/app/_actions/children';
+import { useRouter } from 'next/navigation';
+import type { RoomGroup } from '@/app/_actions/children';
 import { KidCard } from '@/components/kids/KidCard';
 import { AddKidModal } from '@/components/kids/AddKidModal';
 import { SearchIcon } from '@/components/shared/icons';
@@ -14,24 +15,31 @@ function normalize(str: string): string {
 }
 
 interface KidsPageClientProps {
-  groupedData: { room: Room; children: Child[] }[];
-  rooms: Room[];
-  daycareId: string;
+  groupedData: RoomGroup[];
 }
 
-export function KidsPageClient({ groupedData, rooms }: KidsPageClientProps) {
+export function KidsPageClient({ groupedData }: KidsPageClientProps) {
+  const router = useRouter();
   const [query, setQuery] = useState('');
   const [showAddKid, setShowAddKid] = useState(false);
 
-  const filteredGroups = groupedData.map((group) => ({
-    room: group.room,
-    children: group.children.filter((child) =>
-      normalize(child.full_name).includes(normalize(query)),
-    ),
-  }));
+  const normalizedQuery = normalize(query.trim());
+
+  const filteredGroups = groupedData
+    .map((group) => ({
+      room: group.room,
+      children: group.children.filter((child) =>
+        normalize(child.full_name).includes(normalizedQuery),
+      ),
+    }))
+    .filter((group) => !normalizedQuery || group.children.length > 0);
+
+  const rooms = groupedData.map((group) => group.room);
+  const hasResults = filteredGroups.some((group) => group.children.length > 0);
 
   const handleAddKid = () => {
     setShowAddKid(false);
+    router.refresh();
   };
 
   return (
@@ -76,34 +84,39 @@ export function KidsPageClient({ groupedData, rooms }: KidsPageClientProps) {
         />
       </div>
 
-      {filteredGroups.map(
-        ({ room, children }) =>
-          children.length > 0 && (
-            <div key={room.id} className="mb-6">
-              <div className="flex items-center gap-3 mb-[14px]">
-                <span className="text-[12.5px] font-extrabold tracking-[0.8px] text-ink">
-                  SALA {room.name.toUpperCase()}
-                </span>
-                <span className="text-[13px] text-muted">
-                  {children.length} niño{children.length !== 1 ? 's' : ''}
-                </span>
-                <span className="flex-1 h-px bg-[#E7DAC8]" />
-              </div>
+      {filteredGroups.map(({ room, children }) => (
+        <div key={room.id} className="mb-6">
+          <div className="flex items-center gap-3 mb-[14px]">
+            <span className="text-[12.5px] font-extrabold tracking-[0.8px] text-ink">
+              SALA {room.name.toUpperCase()}
+            </span>
+            <span className="text-[13px] text-muted">
+              {children.length} niño{children.length !== 1 ? 's' : ''}
+            </span>
+            <span className="flex-1 h-px bg-[#E7DAC8]" />
+          </div>
 
-              <div className="grid grid-cols-2 gap-[14px]">
-                {children.map((child) => (
-                  <KidCard key={child.id} child={child} />
-                ))}
-              </div>
+          {children.length > 0 ? (
+            <div className="grid grid-cols-2 gap-[14px]">
+              {children.map((child) => (
+                <KidCard key={child.id} child={child} />
+              ))}
             </div>
-          ),
-      )}
+          ) : (
+            <div className="text-center py-6 text-muted text-[14px]">
+              Sin niños en esta sala
+            </div>
+          )}
+        </div>
+      ))}
 
-      {filteredGroups.every((g) => g.children.length === 0) && (
+      {!hasResults && (
         <div className="text-center py-12 text-muted">
-          {query
+          {normalizedQuery
             ? 'No se encontraron niños con ese nombre'
-            : 'No hay niños registrados'}
+            : groupedData.length === 0
+              ? 'No hay salas configuradas'
+              : 'Aún no hay niños registrados'}
         </div>
       )}
 

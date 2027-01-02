@@ -118,15 +118,44 @@ export function isValidDate(ddmmyyyy: string): boolean {
   );
 }
 
-export function parseAllergyText(text: string): AllergyType[] {
-  if (!text.trim()) return [];
-  const lower = text.toLowerCase().trim();
-  const result: AllergyType[] = [];
-  if (lower.includes('maní') || lower.includes('mani')) result.push('peanut');
-  if (lower.includes('lactosa')) result.push('lactose');
-  if (lower.includes('gluten')) result.push('gluten');
-  if (result.length === 0) return [];
-  return [...new Set(result)];
+const ALLERGY_INPUT_MAP: Record<string, AllergyType> = {
+  maní: 'peanut',
+  mani: 'peanut',
+  peanut: 'peanut',
+  lactosa: 'lactose',
+  lactose: 'lactose',
+  gluten: 'gluten',
+};
+
+export function normalizeAllergyTag(raw: string): string {
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned) return '';
+  const known = ALLERGY_INPUT_MAP[cleaned];
+  if (known) return known;
+  return cleaned
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+export function parseAllergyTags(text: string): string[] {
+  const tags = text
+    .split(',')
+    .map(normalizeAllergyTag)
+    .filter(Boolean);
+  return [...new Set(tags)];
+}
+
+export function allergyTagLabel(tag: string): string {
+  return (ALLERGY_LABEL as Record<string, string>)[tag] || tag.replace(/_/g, ' ').toUpperCase();
+}
+
+export function allergyTagBadge(tag: string): { bg: string; color: string } {
+  return (
+    (ALLERGY_BADGE as Record<string, { bg: string; color: string }>)[tag] ??
+    ALLERGY_BADGE.peanut
+  );
 }
 
 export function isValidEmail(email: string): boolean {
@@ -141,19 +170,22 @@ export function isoToYYYYMMDD(isoDate: string): string {
   return `${year}-${month}-${day}`;
 }
 
+export function ddmmyyyyToISO(ddmmyyyy: string): string {
+  const [day, month, year] = ddmmyyyy.split('/');
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
+export function getTodayISO(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 export function randomAvatarBg(): string {
   return AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)].bg;
 }
 
 export function randomAvatarColor(): string {
   return AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)].color;
-}
-
-export interface LinkedParent {
-  name: string;
-  initial: string;
-  role: string;
-  status: ParentStatus;
-  avatarBg: string;
-  avatarColor: string;
 }

@@ -1,12 +1,11 @@
 import Link from 'next/link';
 import type { Child } from '@/app/_actions/children';
 import {
-  ALLERGY_BADGE,
-  ALLERGY_LABEL,
+  allergyTagBadge,
+  allergyTagLabel,
   parentCountLabel,
   stringToAvatarColors,
   calculateAgeFromISO,
-  type AllergyType,
 } from '@/app/_lib/kid-utils';
 import { ChevronRightIcon } from '@/components/shared/icons';
 
@@ -18,18 +17,6 @@ interface KidCardProps {
 export function KidCard({ child, parentCount = 0 }: KidCardProps) {
   const allergyTags = child.allergy_tags || [];
   const hasAllergies = allergyTags.length > 0;
-
-  let allergyBadge: AllergyType = 'none';
-  const lowerTags = allergyTags.map((t) => t.toLowerCase());
-  if (lowerTags.some((t) => t.includes('maní') || t.includes('mani'))) {
-    allergyBadge = 'peanut';
-  } else if (lowerTags.some((t) => t.includes('lactosa'))) {
-    allergyBadge = 'lactose';
-  } else if (lowerTags.some((t) => t.includes('gluten'))) {
-    allergyBadge = 'gluten';
-  }
-
-  const badge = ALLERGY_BADGE[allergyBadge];
   const parentsLabel = parentCountLabel(parentCount);
   const noParents = parentCount === 0;
 
@@ -57,11 +44,19 @@ export function KidCard({ child, parentCount = 0 }: KidCardProps) {
         </div>
       </div>
       {hasAllergies ? (
-        <span
-          className="flex-none text-[11px] font-extrabold px-[9px] py-[5px] rounded-full"
-          style={{ background: badge.bg, color: badge.color }}
-        >
-          {ALLERGY_LABEL[allergyBadge]}
+        <span className="flex flex-wrap justify-end gap-1 max-w-[45%]">
+          {allergyTags.map((tag) => {
+            const badge = allergyTagBadge(tag);
+            return (
+              <span
+                key={tag}
+                className="flex-none text-[11px] font-extrabold px-[9px] py-[5px] rounded-full"
+                style={{ background: badge.bg, color: badge.color }}
+              >
+                {allergyTagLabel(tag)}
+              </span>
+            );
+          })}
         </span>
       ) : noParents ? (
         <span className="flex-none text-[11px] font-extrabold px-[9px] py-[5px] rounded-full bg-[#F9D2DE] text-[#C56486]">

@@ -6,12 +6,27 @@ const publicRoutes = ['/login', '/activate'];
 const staffRoutes = ['/staff'];
 const familyRoutes = ['/family'];
 
+const SESSION_CACHE_HEADERS = ['cache-control', 'expires', 'pragma'];
+
 function isStaffRoute(pathname: string) {
   return staffRoutes.some((route) => pathname === route || pathname.startsWith(route + '/'));
 }
 
 function isFamilyRoute(pathname: string) {
   return familyRoutes.some((route) => pathname === route || pathname.startsWith(route + '/'));
+}
+
+// Un redirect sin las cookies refrescadas desincroniza la sesión del navegador
+function redirectWithSession(url: URL, sessionResponse: NextResponse) {
+  const redirectResponse = NextResponse.redirect(url);
+  sessionResponse.cookies.getAll().forEach((cookie) => {
+    redirectResponse.cookies.set(cookie);
+  });
+  SESSION_CACHE_HEADERS.forEach((header) => {
+    const value = sessionResponse.headers.get(header);
+    if (value) redirectResponse.headers.set(header, value);
+  });
+  return redirectResponse;
 }
 
 export async function proxy(request: NextRequest) {
@@ -26,13 +41,11 @@ export async function proxy(request: NextRequest) {
   );
 
   if (isPublicRoute && user) {
-    const url = new URL('/', request.url);
-    return NextResponse.redirect(url);
+    return redirectWithSession(new URL('/', request.url), response);
   }
 
   if (!isPublicRoute && !user) {
-    const url = new URL('/login', request.url);
-    return NextResponse.redirect(url);
+    return redirectWithSession(new URL('/login', request.url), response);
   }
 
   if (!user) {
@@ -49,25 +62,27 @@ export async function proxy(request: NextRequest) {
   const isParent = role === 'parent';
   const isStaffOrAdmin = role === 'staff' || role === 'admin';
 
+  // Sesión sin rol válido en public.users: se cierra y vuelve a /login
+  if (!isParent && !isStaffOrAdmin) {
+    await supabase.auth.signOut();
+    return redirectWithSession(new URL('/login', request.url), response);
+  }
+
   if (pathname === '/' || pathname === '') {
     if (isParent) {
-      const url = new URL('/family', request.url);
-      return NextResponse.redirect(url);
+      return redirectWithSession(new URL('/family', request.url), response);
     }
     if (isStaffOrAdmin) {
-      const url = new URL('/staff', request.url);
-      return NextResponse.redirect(url);
+      return redirectWithSession(new URL('/staff', request.url), response);
     }
   }
 
   if (isStaffRoute(pathname) && isParent) {
-    const url = new URL('/family', request.url);
-    return NextResponse.redirect(url);
+    return redirectWithSession(new URL('/family', request.url), response);
   }
 
   if (isFamilyRoute(pathname) && isStaffOrAdmin) {
-    const url = new URL('/staff', request.url);
-    return NextResponse.redirect(url);
+    return redirectWithSession(new URL('/staff', request.url), response);
   }
 
   return response;

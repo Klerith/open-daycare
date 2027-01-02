@@ -1,6 +1,6 @@
 # SPEC 09 — Auth real: login, logout y protección de rutas
 
-> **Estado:** approved · **Depende de:** SPEC 03 (login/activate visual), SPEC 08 (users table + enums) · **Fecha:** 2026-07-08
+> **Estado:** Obsolete (reemplazada por SPEC 13) · **Depende de:** SPEC 03 (login/activate visual), SPEC 08 (users table + enums) · **Fecha:** 2026-07-08
 > **Objetivo:** Conectar el login visual con Supabase Auth (email + password), agregar logout funcional, y proteger todas las rutas excepto `/login` y `/activate` con proxy (Next.js 16) que redirija según el estado de sesión.
 
 ## Scope
