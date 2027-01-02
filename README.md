@@ -30,19 +30,22 @@ npm install
 Copia el archivo de ejemplo y completa las variables:
 
 ```bash
-cp .env.template .env
+cp .env.template .env.local
 ```
 
-Edita `.env` con tus valores:
+Edita `.env.local` con tus valores:
 
-| Variable                               | Descripción                                                 |
-| -------------------------------------- | ----------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`             | URL de tu proyecto Supabase                                 |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable (formato `sb_publishable_...`)             |
-| `SUPABASE_SERVICE_ROLE_KEY`            | Clave de servicio (solo servidor, nunca exponer al cliente) |
-| `SUPABASE_DB_PASSWORD`                 | Password de la base de datos                                |
-| `RESEND_API_KEY`                       | API key de Resend para envío de emails                      |
-| `NEXT_PUBLIC_APP_URL`                  | URL base de la app (default: `http://localhost:3000`)       |
+| Variable                               | Descripción                                                                 | Obligatoria |
+| -------------------------------------- | --------------------------------------------------------------------------- | ----------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | URL de tu proyecto Supabase                                                 | Sí          |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave publicable (formato `sb_publishable_...`)                             | Sí          |
+| `SUPABASE_SERVICE_ROLE_KEY`            | Clave de servicio (solo servidor, nunca exponer al cliente)                 | Sí          |
+| `SUPABASE_DB_PASSWORD`                 | Password de la base de datos                                                | Sí          |
+| `RESEND_API_KEY`                       | API key de Resend para envío de emails                                      | Sí          |
+| `RESEND_FROM_EMAIL`                    | Remitente verificado en Resend (fallback: `onboarding@resend.dev`)          | Sí          |
+| `NEXT_PUBLIC_APP_URL`                  | URL base de la app para construir el enlace `/activate?code=...`            | Sí          |
+
+> **Resend en modo test:** `onboarding@resend.dev` solo entrega correos al email dueño de la cuenta. Para enviar invitaciones a cualquier padre, verifica un dominio en Resend y usa ese remitente en `RESEND_FROM_EMAIL`.
 
 ### 3. Ejecutar migraciones
 

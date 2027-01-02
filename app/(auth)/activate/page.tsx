@@ -1,13 +1,12 @@
 'use client';
 
 import { useState, useEffect, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { validateInvitationCode, activateInvitation } from '@/app/_actions/invitations';
 
 function ActivateForm() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const code = searchParams.get('code') || '';
 
   const initialStatus = code ? 'loading' : 'invalid';
@@ -75,8 +74,7 @@ function ActivateForm() {
       return;
     }
 
-    router.push('/');
-    router.refresh();
+    window.location.href = '/';
   };
 
   const displayChildInfo = roomName ? `${childName} · Sala ${roomName}` : childName;
@@ -240,7 +238,7 @@ function ActivateForm() {
 
           {/* Error message */}
           {error && (
-            <p className="text-[13px] font-medium text-[#D9583C] mb-4 text-center">
+            <p role="alert" className="text-[13px] font-medium text-[#D9583C] mb-4 text-center">
               {error}
             </p>
           )}

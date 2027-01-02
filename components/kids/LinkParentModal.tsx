@@ -37,6 +37,7 @@ export function LinkParentModal({
 
   const [modalState, setModalState] = useState<ModalState>('form');
   const [generatedCode, setGeneratedCode] = useState('');
+  const [emailSendError, setEmailSendError] = useState('');
   const [submitError, setSubmitError] = useState('');
 
   const handleSubmit = async () => {
@@ -77,6 +78,7 @@ export function LinkParentModal({
     }
 
     setGeneratedCode(result.code);
+    setEmailSendError(result.emailError || '');
     setModalState('success');
   };
 
@@ -89,6 +91,7 @@ export function LinkParentModal({
     setRoleError('');
     setModalState('form');
     setGeneratedCode('');
+    setEmailSendError('');
     setSubmitError('');
   }, []);
 
@@ -277,15 +280,34 @@ export function LinkParentModal({
           {modalState === 'success' && (
             <>
               <div className="text-center mb-5">
-                <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-green-100 mb-3">
-                  <svg className="w-7 h-7 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                <div
+                  className={`inline-flex items-center justify-center w-14 h-14 rounded-full mb-3 ${
+                    emailSendError ? 'bg-[#FBF1D6]' : 'bg-green-100'
+                  }`}
+                >
+                  <svg
+                    className={`w-7 h-7 ${emailSendError ? 'text-[#A88526]' : 'text-green-600'}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  >
                     <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                   </svg>
                 </div>
-                <p className="text-[16px] font-semibold text-[#3F362E]">¡Invitación enviada!</p>
-                <p className="text-[13px] text-[#A89A8B] mt-1">
-                  Se envió un correo a <strong>{email}</strong> con el código de activación.
+                <p className="text-[16px] font-semibold text-[#3F362E]">
+                  {emailSendError ? '¡Invitación creada!' : '¡Invitación enviada!'}
                 </p>
+                {emailSendError ? (
+                  <p className="text-[13px] text-[#A88526] mt-1">
+                    No se pudo enviar el correo a <strong>{email}</strong>. Comparte este código
+                    manualmente.
+                  </p>
+                ) : (
+                  <p className="text-[13px] text-[#A89A8B] mt-1">
+                    Se envió un correo a <strong>{email}</strong> con el código de activación.
+                  </p>
+                )}
               </div>
 
               <div className="mb-5 rounded-[16px] border-[1.5px] border-dashed border-[#E6D08A] bg-[#FBF1D6] px-5 py-4 text-center">

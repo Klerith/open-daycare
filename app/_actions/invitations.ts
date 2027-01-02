@@ -36,7 +36,7 @@ export async function createInvitation(input: {
   fullName: string;
   email: string;
   relationship: 'father' | 'mother' | 'guardian';
-}): Promise<{ code: string; expiresAt: string; error: string | null }> {
+}): Promise<{ code: string; expiresAt: string; error: string | null; emailError: string | null }> {
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
 
@@ -45,7 +45,7 @@ export async function createInvitation(input: {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return { code: '', expiresAt: '', error: 'No estás autenticado' };
+    return { code: '', expiresAt: '', error: 'No estás autenticado', emailError: null };
   }
 
   const { data: userData, error: userError } = await supabase
@@ -55,11 +55,16 @@ export async function createInvitation(input: {
     .single();
 
   if (userError || !userData) {
-    return { code: '', expiresAt: '', error: 'No se pudo verificar tu perfil' };
+    return { code: '', expiresAt: '', error: 'No se pudo verificar tu perfil', emailError: null };
   }
 
   if (userData.role !== 'staff' && userData.role !== 'admin') {
-    return { code: '', expiresAt: '', error: 'Solo el staff puede crear invitaciones' };
+    return {
+      code: '',
+      expiresAt: '',
+      error: 'Solo el staff puede crear invitaciones',
+      emailError: null,
+    };
   }
 
   const { data: childData, error: childError } = await supabase
@@ -69,7 +74,7 @@ export async function createInvitation(input: {
     .single();
 
   if (childError || !childData) {
-    return { code: '', expiresAt: '', error: 'No se encontró el niño' };
+    return { code: '', expiresAt: '', error: 'No se encontró el niño', emailError: null };
   }
 
   const code = await generateUniqueCode();
@@ -89,14 +94,14 @@ export async function createInvitation(input: {
     });
 
   if (insertError) {
-    return { code: '', expiresAt: '', error: insertError.message };
+    return { code: '', expiresAt: '', error: insertError.message, emailError: null };
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
   const activationUrl = `${appUrl}/activate?code=${code}`;
 
   const emailResult = await sendInvitationEmail({
-    to: input.email,
+    to: input.email.trim().toLowerCase(),
     childName: childData.full_name,
     staffName: userData.full_name,
     code,
@@ -108,7 +113,8 @@ export async function createInvitation(input: {
   return {
     code,
     expiresAt: expiresAt.toISOString(),
-    error: emailResult.error,
+    error: null,
+    emailError: emailResult.error,
   };
 }
 
@@ -185,14 +191,13 @@ export async function validateInvitationCode(code: string): Promise<{
   roomName: string | null;
   error: string | null;
 }> {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  const adminSupabase = createAdminClient();
 
-  const { data: invitation, error } = await supabase
+  const { data: invitation, error } = await adminSupabase
     .from('invitations')
     .select('*, children!invitations_child_id_fkey(full_name, room_id)')
-    .eq('code', code.toUpperCase())
-    .single();
+    .eq('code', code.trim().toUpperCase())
+    .maybeSingle();
 
   if (error || !invitation) {
     return { valid: false, invitation: null, childName: null, roomName: null, error: 'Código de invitación no válido' };
@@ -208,11 +213,11 @@ export async function validateInvitationCode(code: string): Promise<{
 
   let roomName: string | null = null;
   if (invitation.children?.room_id) {
-    const { data: roomData } = await supabase
+    const { data: roomData } = await adminSupabase
       .from('rooms')
       .select('name')
       .eq('id', invitation.children.room_id)
-      .single();
+      .maybeSingle();
 
     if (roomData) {
       roomName = roomData.name;
@@ -234,14 +239,15 @@ export async function activateInvitation(input: {
   password: string;
   fullName: string;
 }): Promise<{ error: string | null }> {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const normalizedCode = input.code.trim().toUpperCase();
+  const adminSupabase = createAdminClient();
 
-  const { data: invitation, error: invitationError } = await supabase
+  const { data: invitation, error: invitationError } = await adminSupabase
     .from('invitations')
     .select('*')
-    .eq('code', input.code.toUpperCase())
-    .single();
+    .eq('code', normalizedCode)
+    .maybeSingle();
 
   if (invitationError || !invitation) {
     return { error: 'Código de invitación no válido' };
@@ -255,31 +261,63 @@ export async function activateInvitation(input: {
     return { error: 'Esta invitación ha expirado' };
   }
 
-  const adminSupabase = createAdminClient();
+  if (invitation.email.trim().toLowerCase() !== normalizedEmail) {
+    return { error: 'El email no coincide con la invitación' };
+  }
+
+  const { data: child, error: childError } = await adminSupabase
+    .from('children')
+    .select('room_id')
+    .eq('id', invitation.child_id)
+    .maybeSingle();
+
+  if (childError || !child) {
+    return { error: 'No se encontró el niño asociado a la invitación' };
+  }
+
+  const { data: room, error: roomError } = await adminSupabase
+    .from('rooms')
+    .select('daycare_id')
+    .eq('id', child.room_id)
+    .maybeSingle();
+
+  if (roomError || !room) {
+    return { error: 'No se encontró la sala del niño' };
+  }
 
   const { data: authData, error: signUpError } = await adminSupabase.auth.admin.createUser({
-    email: input.email.toLowerCase(),
+    email: normalizedEmail,
     password: input.password,
     email_confirm: true,
     user_metadata: {
       full_name: input.fullName.trim(),
       role: 'parent',
-      daycare_id: null,
+      daycare_id: room.daycare_id,
     },
   });
 
   if (signUpError || !authData.user) {
-    return { error: signUpError?.message || 'No se pudo crear la cuenta' };
+    const alreadyExists =
+      signUpError?.code === 'email_exists' || signUpError?.code === 'user_already_exists';
+
+    return {
+      error: alreadyExists
+        ? 'Ya existe una cuenta con este email. Inicia sesión.'
+        : signUpError?.message || 'No se pudo crear la cuenta',
+    };
   }
 
+  const createdUserId = authData.user.id;
+
   const { error: parentChildError } = await adminSupabase.from('parent_children').insert({
-    parent_id: authData.user.id,
+    parent_id: createdUserId,
     child_id: invitation.child_id,
     relationship: invitation.relationship,
   });
 
   if (parentChildError) {
-    return { error: 'Se creó la cuenta pero no se pudo vincular al niño. Contacta al staff.' };
+    await adminSupabase.auth.admin.deleteUser(createdUserId);
+    return { error: 'No se pudo vincular al niño. Inténtalo de nuevo o contacta con el staff.' };
   }
 
   const { error: updateError } = await adminSupabase
@@ -288,16 +326,20 @@ export async function activateInvitation(input: {
     .eq('id', invitation.id);
 
   if (updateError) {
-    return { error: 'Se creó la cuenta pero no se pudo actualizar la invitación.' };
+    await adminSupabase.auth.admin.deleteUser(createdUserId);
+    return { error: 'No se pudo actualizar la invitación. Inténtalo de nuevo o contacta con el staff.' };
   }
 
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+
   const { error: signInError } = await supabase.auth.signInWithPassword({
-    email: input.email.toLowerCase(),
+    email: normalizedEmail,
     password: input.password,
   });
 
   if (signInError) {
-    return { error: 'Cuenta creada pero no se pudo iniciar sesión. Iniciá sesión manualmente.' };
+    return { error: 'Cuenta creada pero no se pudo iniciar sesión. Inicia sesión manualmente.' };
   }
 
   return { error: null };
